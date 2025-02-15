@@ -1,6 +1,13 @@
 from abc import abstractmethod, ABCMeta, ABC
 
 from openai import OpenAI
+from pydantic import BaseModel
+
+
+class BaseOutputFormat(BaseModel):
+    thought: str
+    action: str
+    action_input: str
 
 
 class Message(metaclass=ABCMeta):
@@ -113,52 +120,50 @@ class ToolsManager:
 
 
 class LLMsBase(metaclass=ABCMeta):
-    def answer(self, prompts: Message | list[Message], tools: dict[str, Tool] = None):
+    def answer(self, prompts: Message | list[Message] | MessagesWrapper, other_option: dict = None):
         if not isinstance(prompts, list):
             prompts = [prompts]
-        prompts = MessagesWrapper(prompts)
-        if tools is not None:
-            tools = ToolsManager(tools)
-        request_message = self._pack_context(prompts, tools)
+        if not isinstance(prompts, MessagesWrapper):
+            prompts = MessagesWrapper(prompts)
+        request_message = self._pack_context(prompts)
+        if other_option is None:
+            request_message.update(other_option)
         return self.create_chat(**request_message)
 
     @abstractmethod
-    def get_content(self, completion):
-        raise NotImplementedError
-
-    @abstractmethod
     def get_message(self, completion):
-        raise NotImplementedError
+        raise NotImplementedError('get_message is not implemented')
 
     @abstractmethod
-    def _pack_context(self, prompts: MessagesWrapper, tools: ToolsManager):
-        raise NotImplementedError
+    def _pack_context(self, prompts: MessagesWrapper):
+        raise NotImplementedError('_pack_context is not implemented')
 
     @abstractmethod
     def create_chat(self, **request_message):
-        raise NotImplementedError
+        raise NotImplementedError('create_chat is not implemented')
 
 
 class OpenaiLLMsApi(LLMsBase, ABC):
     def __init__(self, api_key: str, base_url: str, base_option):
         super().__init__()
-        self.client = OpenAI(
-            api_key=api_key,
-            base_url=base_url
-        )
+        if base_url is None:
+            self.client = OpenAI(
+                api_key=api_key
+            )
+        else:
+            self.client = OpenAI(
+                api_key=api_key,
+                base_url=base_url
+            )
 
         self.base_option = base_option
 
     def create_chat(self, **request_message):
         return self.client.chat.completions.create(**request_message)
 
-    def _pack_context(self, prompts, tools):
+    def _pack_context(self, prompts):
         prompts = prompts.get_prompts()
 
         res = self.base_option.copy()
         res['messages'] = prompts
-
-        if tools is not None:
-            res['tools'] = tools.get_prompts()
-
         return res

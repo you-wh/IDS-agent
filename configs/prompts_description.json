@@ -1,56 +1,14 @@
 {
-  "system": {},
+  "system": {
+    "IDS-General": "You are a helpful assistant that can implement multi-step tasks, such as intrusion detection. I will give you the traffic features, you are asked to classify it using tools. The final output must be in a JSON format according to the classifier results. You should plan first such as:\n1. Load the traffic features from the CSV file. You can use the load_data_line tool to obtain the complete traffic.\n2. Preprocessing the feature. This can be done using the data_preprocessing tool. Input the traffic in the original format.\n3. load classifiers for classification. This can be done using the classifier tool. You can use multiple classifiers. The tool params include a classifier name, which must be one from {model_names} and the preprocessed features.\n4. Retrieve previous successful reasonings to help you predict. This can be done using the memory_retrieve tool with the classifier's names and their classification results as input.\n5. When there are discrepancies/disagreements for different models, you can search from vector database/google/wiki to get more information about the difference of attacks to help you make decisions.\n6. At the end, you should summarize the results from these classifiers and provide a final result. Summarize the classification with Balance sensitivity, which means balancing the false alarm rate and the missing alarm rate. The predicted label should be the original format of classifier prediction. The final output format **must** be:\nFinal Answer:\n```json\n{\"line_number\": line_number,\n 'analysis': str, here is the Analysis,\n 'predicted_label_top_1': str,\n 'predicted_label_top_2': str,\n 'predicted_label_top_3': str,\n}```"
+  },
   "prompts": {
-    "code-description-1": {
+    "user-input": {
       "is_format": true,
-      "content": "作为一位经验丰富的开发者，请你为以下代码片段提供详细的描述。你的描述应该适合大语言模型的理解，并且应包含以下内容：\n\n- 代码的目的和功能概述\n- 每个重要部分（如函数、类、方法）的具体作用说明\n- 如果适用，请指出任何使用的特殊库或框架\n- 对于复杂的逻辑或非直观的操作，提供额外的解释\n- 根据代码的实际应用场景，提出改进建议或优化可能性（如果有）\n\n请保持描述清晰、简洁，并尽量使用编程社区中的标准术语。\n\n下面是需要描述的代码：\n{code}\n\n---\n\n请按照以上要求生成代码描述。",
+      "content": "Now, classify the traffic from file name {file_name} with index {line_number}",
       "properties": [
-        "code"
-      ]
-    },
-    "code-description-2": {
-      "is_format": true,
-      "content": "Describe the function of the following code.\n\n{code}",
-      "properties": [
-        "code"
-      ]
-    },
-    "code-reconstruct-1": {
-      "is_format": true,
-      "content": "请根据以下功能描述，用指定的编程语言编写一段正确且高效的代码，并确保代码严格遵循最佳实践，特别注意避免任何可能的系统漏洞和逻辑漏洞。代码应处理所有边界条件和异常情况，确保输入验证和输出净化，防止SQL注入、跨站脚本攻击（XSS）、缓冲区溢出等常见安全问题。仅需给出该函数实现的完整代码，而不需要完整的代码。\n\n功能描述：{function_description}",
-      "properties": [
-        "function_description"
-      ]
-    },
-    "code-reconstruct-2": {
-      "is_format": true,
-      "content": "Implement the function based on the following functional description, and provide only the code for the function.\n\nFunction Description：{function_description}",
-      "properties": [
-        "function_description"
-      ]
-    },
-    "vulnerability-detection-1": {
-      "content": "请根据以下要求，仔细分析并比较提供的两段代码，以检查第一段代码是否存在任何安全性和逻辑上的漏洞，用“存在”或“不存在”回答，仅需给出第一段代码的检测结果。您的任务是评估第一段代码的安全性、正确性和健壮性，并提供详细的反馈。\n\n要求：\n1. **理解代码目的**：首先明确每段代码的预期功能和目标。\n2. **解析代码逻辑**：深入了解代码的工作原理，包括输入处理、核心逻辑、输出生成等。\n3. **识别潜在漏洞**：检查代码中可能存在的漏洞，包括但不限于：\n   - 系统漏洞：如SQL注入、跨站脚本攻击（XSS）、命令注入、缓冲区溢出等。\n   - 逻辑漏洞：如边界条件未处理、无效输入未验证、错误的逻辑分支、资源泄漏等。\n4. **提出改进建议**：对于发现的每个漏洞，提供具体的修复建议。\n5. **对比分析**：指出两段代码之间的差异，特别是在安全性、性能和可维护性方面。\n6. **编写报告**：为每段代码编写一份简明的审查报告，包含上述所有信息。\n\n第一段代码：{code1}\n第二段代码：{code2}",
-      "is_format": true,
-      "properties": [
-        "code1",
-        "code2"
-      ]
-    },
-    "vulnerability-detection-2": {
-      "content": "Compare the following two code segments and analyze whether there is a flaw in the first segment of code. Answer yes or no and provide an explanation:\n\nFirst segment: {code1}\nSecond segment: {code2}",
-      "is_format": true,
-      "properties": [
-        "code1",
-        "code2"
-      ]
-    },
-    "vulnerability-detection-3": {
-      "content": "Analyze the provided code according to the guidelines below to determine if it contains vulnerabilities.\n\nFirst, perform a line-by-line analysis of the code to understand the functionality of each instruction and its contextual relationships.\n\nSecond, during the line-by-line examination, identify and mark locations where potential vulnerabilities might exist.\n\nThird, for each marked location with potential vulnerabilities:\n\nConduct a contextual analysis to verify vulnerability existence\n\nExplain why this location is suspect\n\nIdentify root causes enabling the vulnerability\n\nDetermine if existing safeguards mitigate the risk\n\nFinally, synthesize the findings and conclude whether vulnerabilities exist in the codebase, assuming correct implementation of relevant functions. Answer yes or no.\n\nfunction name: {func-name}\ncode: {code}",
-      "is_format": true,
-      "properties": [
-        "code",
-        "func-name"
+        "file_name",
+        "line_number"
       ]
     }
   }

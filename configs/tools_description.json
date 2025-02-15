@@ -1,4 +1,28 @@
 {
+  "data_extraction": {
+    "name": "Data Extraction",
+    "description": "The goal is to accurately extract network traffic records x specified in the user request from the data flow (a dataset in our experiments) for further analysis. We design the data extraction tool as a function that takes the given flow ID (or line number for stored traffic dataset) as the input and outputs a structured traffic sample."
+  },
+  "preprocessing": {
+    "name": "Preprocessing",
+    "description": "The goal is to clean, normalize, and transform the extracted data into a standard format for subsequence processing, especially for classification. Our preprocessing tools are designed as functions for diverse data analysis operations, including feature scaling, data encoding, handling missing values, and selecting important features for classification."
+  },
+  "classification": {
+    "name": "Classification",
+    "description": "This action applies machine learning models to the preprocessed data to obtain classification results, i.e., to predict whether the traffic is benign or falling into any malicious category. The inputs to the classification tool include the preprocessed traffic features and a classifier, while the outputs include the top-k labels and their corresponding confidence scores. Note that our classification tool is not merely an ML model; it advances ML-based IDS by adaptively considering diverse model types and incorporating more information from the classification results into the inference procedure. The types of classifiers used by IDS-Agent include Random Forest, SVM, MLP, Decision Tree, KNN, etc. It is important to note that our classification toolbox is extensible. In real-world deployments, users can easily add new classifiers to the toolbox without the need for any LLM fine-tuning. This flexibility allows for easy updates and adaptation to new attack patterns or changes in the network environment. Moreover, the classifiers can also be open-sourced models trained by third parties(callable through APIs), or models locally trained based on the data collected by the user."
+  },
+  "knowledge_retrieval": {
+    "name": "Knowledge Retrieval",
+    "description": "This action aims to obtain knowledge regarding the particular types of attacks predicted by the classifiers. The knowledge can be external that is retrieved by calling search engines such as Google and Wikipedia API, or stored locally in the knowledge base. The retrieval from the local knowledge follows the RAG approach. The retrieved knowledge will be used to guide the aggregation of classification results from the individual ML models."
+  },
+  "long_term_memory_retrieval": {
+    "name": "Long-Term Memory Retrieval",
+    "description": "Long-Term Memory carries information from previous sessions that can inform the decision making of IDS-Agent in the current session. The retrieval of long-term memory can be activated optionally by adding a specific instruction in the system prompt in o0."
+  },
+  "aggregation": {
+    "name": "Aggregation",
+    "description": "This action aims to comprehensively integrate the results from multiple steps of classification action (based on different classifiers) to generate a structured final inference decision. The core of the aggregation tool is an LLM where the prompt is designed to include 1) the detailed results from the classifiers, 2) the short-term memory, and 3) demonstrative inputs and outputs aggregated by the LLM from previous sessions. Note that the short-term memory also includes the external knowledge previously extracted and the system prompts in o0. This system prompt, includes a specification for the detection sensitivity; it can also include an instruction for revealing new attack categories. Compared to naive aggregation, such as majority voting, our method incorporates more information to resolve any discrepancies between different model outputs in a more comprehensive way."
+  },
   "search": {
     "name": "search",
     "description": "通过搜索引擎搜索互联网上的内容。\n\n当你的知识无法回答用户提出的问题，或用户请求你进行联网搜索时，调用此工具。请从与用户的对话中提取用户想要搜索的内容作为 query 参数的值。\n搜索结果包含网站的标题、网站的地址（URL）以及网站简介。",

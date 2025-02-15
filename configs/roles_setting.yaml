@@ -1,7 +1,0 @@
-openai:
-  api-key: sk-1PbVV1qasZSApxazJbv1AYBvBuIGpkA9SWrlZdNXnlqiNRNc
-  llm-model: openai
-  base-option:
-    model: gpt-4o
-    temperature: 0
-  base-url: https://xiaoai.plus/v1
