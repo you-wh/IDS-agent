@@ -1,0 +1,32 @@
+{
+  "search": {
+    "name": "search",
+    "description": "通过搜索引擎搜索互联网上的内容。\n\n当你的知识无法回答用户提出的问题，或用户请求你进行联网搜索时，调用此工具。请从与用户的对话中提取用户想要搜索的内容作为 query 参数的值。\n搜索结果包含网站的标题、网站的地址（URL）以及网站简介。",
+    "parameters": {
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "用户搜索的内容，请从用户的提问或聊天上下文中提取。"
+        }
+      }
+    }
+  },
+  "crawl": {
+    "name": "crawl",
+    "description": "根据网站地址（URL）获取网页内容。",
+    "parameters": {
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "需要获取内容的网站地址（URL），通常情况下从搜索结果中可以获取网站的地址。"
+        }
+      }
+    }
+  }
+}

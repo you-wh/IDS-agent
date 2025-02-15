@@ -1,0 +1,6 @@
+roles-setting: configs/roles_setting.yaml
+prompts-description: configs/prompts_description.json
+tools-description: configs/tools_description.json
+
+data-dir: data/sven_individual.jsonl
+output-dir: 'model_output'

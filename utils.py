@@ -1,0 +1,164 @@
+from abc import abstractmethod, ABCMeta, ABC
+
+from openai import OpenAI
+
+
+class Message(metaclass=ABCMeta):
+    def get_prompts(self):
+        return self._get_prompts()
+
+    @abstractmethod
+    def _get_prompts(self):
+        raise NotImplementedError
+
+
+class Tool(Message, metaclass=ABCMeta):
+    def __call__(self, *args, **kwargs):
+        return self.forward(*args, **kwargs)
+
+    @abstractmethod
+    def forward(self, *args, **kwargs):
+        raise NotImplementedError
+
+
+class SystemMessage(Message):
+    def __init__(self, role, content, **kwargs):
+        self.role = role
+        self.content = content
+        self.kwargs = kwargs
+
+    def _get_prompts(self):
+        return {
+            'role': self.role,
+            'content': self.content,
+            **self.kwargs
+        }
+
+
+class ArgumentMessage(Message):
+    def _get_prompts(self):
+        return {
+            self.name: {
+                'type': self.type_name,
+                'description': self.description
+            }
+        }
+
+    def __init__(self, name, type_name, description):
+        self.name = name
+        self.type_name = type_name
+        self.description = description
+
+
+class MessagesWrapper:
+    def __init__(self, messages: list[Message] = None):
+        self._messages = messages
+
+        if self._messages is None:
+            self._messages = []
+
+    def append(self, message: Message):
+        self._messages.append(message)
+
+    def extend(self, messages: list[Message]):
+        self._messages.extend(messages)
+
+    def get_messages(self):
+        return self._messages
+
+    def get_prompts(self):
+        if self._messages is not None:
+            res = []
+            for message in self._messages:
+                res.append(message.get_prompts())
+            return res
+        return None
+
+
+class MessagesDict(MessagesWrapper):
+    def __init__(self, messages: list[Message] = None):
+        super().__init__(messages)
+
+    def get_prompts(self):
+        if self._messages is not None:
+            res = {}
+            for message in self._messages:
+                res.update(message.get_prompts())
+            return res
+        return None
+
+
+class ToolsManager:
+    def __init__(self, tools: dict[str, Tool] = None):
+        self._tools = tools
+
+    def get_tool(self, tool_id):
+        if self._tools is not None:
+            if tool_id in self._tools:
+                return self._tools[tool_id]
+        return None
+
+    def get_prompts(self):
+        if self.is_exist_any_tools():
+            res = []
+            for tool in self._tools.values():
+                res.append(tool.get_prompts())
+            return res
+        return None
+
+    def is_exist_any_tools(self):
+        if self._tools is not None:
+            return len(self._tools.values()) > 0
+        return False
+
+
+class LLMsBase(metaclass=ABCMeta):
+    def answer(self, prompts: Message | list[Message], tools: dict[str, Tool] = None):
+        if not isinstance(prompts, list):
+            prompts = [prompts]
+        prompts = MessagesWrapper(prompts)
+        if tools is not None:
+            tools = ToolsManager(tools)
+        request_message = self._pack_context(prompts, tools)
+        return self.create_chat(**request_message)
+
+    @abstractmethod
+    def get_content(self, completion):
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_message(self, completion):
+        raise NotImplementedError
+
+    @abstractmethod
+    def _pack_context(self, prompts: MessagesWrapper, tools: ToolsManager):
+        raise NotImplementedError
+
+    @abstractmethod
+    def create_chat(self, **request_message):
+        raise NotImplementedError
+
+
+class OpenaiLLMsApi(LLMsBase, ABC):
+    def __init__(self, api_key: str, base_url: str, base_option):
+        super().__init__()
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url=base_url
+        )
+
+        self.base_option = base_option
+
+    def create_chat(self, **request_message):
+        return self.client.chat.completions.create(**request_message)
+
+    def _pack_context(self, prompts, tools):
+        prompts = prompts.get_prompts()
+
+        res = self.base_option.copy()
+        res['messages'] = prompts
+
+        if tools is not None:
+            res['tools'] = tools.get_prompts()
+
+        return res
