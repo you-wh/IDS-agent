@@ -6,16 +6,17 @@ from toolbox import data_extraction, preprocessing, \
 
 
 class Builder:
-    def __init__(self, llm):
+    def __init__(self, llm, cfg):
         self.llm = llm
+        self.cfg = cfg
 
         self.methods = {
-            'data_extraction': partial(data_extraction, self.llm),
-            'preprocessing': partial(preprocessing, self.llm),
-            'classification': partial(classification, self.llm),
-            'knowledge_retrieval': partial(knowledge_retrieval, self.llm),
-            'long_term_memory_retrieval': partial(long_term_memory_retrieval, self.llm),
-            'aggregation': partial(aggregation, self.llm)
+            'data_extraction': partial(data_extraction, self.cfg),
+            'preprocessing': partial(preprocessing, self.llm, self.cfg),
+            'classification': partial(classification, self.llm, self.cfg),
+            'knowledge_retrieval': partial(knowledge_retrieval, self.llm, self.cfg),
+            'long_term_memory_retrieval': partial(long_term_memory_retrieval, self.llm, self.cfg),
+            'aggregation': partial(aggregation, self.llm, self.cfg)
         }
 
     def execute(self, method_name, *args, **kwargs):

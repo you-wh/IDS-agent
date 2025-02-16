@@ -4,6 +4,13 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 
+def _build_arguments(histories, prompt, prompt_relation):
+    arguments = {}
+    for argument in prompt['properties']:
+        arguments[argument] = histories[prompt_relation[argument]]
+    return arguments
+
+
 class BaseOutputFormat(BaseModel):
     thought: str
     action: str
@@ -120,19 +127,26 @@ class ToolsManager:
 
 
 class LLMsBase(metaclass=ABCMeta):
+    def __call__(self, prompts: Message | list[Message] | MessagesWrapper, other_option: dict = None):
+        return self.get_message(self.answer(prompts, other_option))
+
     def answer(self, prompts: Message | list[Message] | MessagesWrapper, other_option: dict = None):
         if not isinstance(prompts, list):
             prompts = [prompts]
         if not isinstance(prompts, MessagesWrapper):
             prompts = MessagesWrapper(prompts)
         request_message = self._pack_context(prompts)
-        if other_option is None:
+        if other_option is not None:
             request_message.update(other_option)
         return self.create_chat(**request_message)
 
     @abstractmethod
     def get_message(self, completion):
         raise NotImplementedError('get_message is not implemented')
+
+    @abstractmethod
+    def get_content(self, completion):
+        raise NotImplementedError('get_content is not implemented')
 
     @abstractmethod
     def _pack_context(self, prompts: MessagesWrapper):
@@ -157,6 +171,8 @@ class OpenaiLLMsApi(LLMsBase, ABC):
             )
 
         self.base_option = base_option
+        if self.base_option is None:
+            self.base_option = {}
 
     def create_chat(self, **request_message):
         return self.client.chat.completions.create(**request_message)
