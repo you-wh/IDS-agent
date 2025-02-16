@@ -30,7 +30,7 @@ class KimiTool(Tool):
 
 
 class ChatGPT(OpenaiLLMsApi):
-    def initialize(self, api_key: str, base_url: str, base_option):
+    def initialize(self, api_key: str, base_url: str = None, base_option=None):
         super().__init__(api_key, base_url, base_option)
 
     def get_content(self, completion):
