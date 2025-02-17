@@ -35,13 +35,21 @@ def extract_res(text: str):
 def classification(llm: LLMsBase, cfg, data):
     prompts = cfg['prompts_description']
     systems = prompts['system']
-    ids_prompt = prompts['prompt']['IDS-detection']
 
-    question = ids_prompt['content']
-    if ids_prompt['if_format']:
-        argument = {ids_prompt['properties'][0]: json.dumps(data)}
-        question = question.format(**argument)
-    llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])],
-                                     [SystemMessage('user', question)])
-    response = llm.get_content(llm.answer(llm_classifier_session.get_prompts()))
-    return extract_res(response)
+    gather_systems = ['IDS-detection-system']
+    gather_prompts = ['IDS-detection']
+    res = {}
+    for idx, (system, prompt) in enumerate(zip(gather_systems, gather_prompts)):
+        ids_prompt = prompts['prompt'][prompt]
+
+        question = ids_prompt['content']
+        if ids_prompt['if_format']:
+            argument = {ids_prompt['properties'][0]: data}
+            if isinstance(data, dict):
+                argument[ids_prompt['properties'][0]] = json.dumps(data)
+            question = question.format(**argument)
+        llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])],
+                                         [SystemMessage('user', question)])
+        response = llm.get_content(llm.answer(llm_classifier_session.get_prompts()))
+        res[f'role{idx}'] = extract_res(response)
+    return res
