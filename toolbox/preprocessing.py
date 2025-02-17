@@ -1,2 +1,2 @@
 def preprocessing(data):
-    pass
+    return data

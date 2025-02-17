@@ -1,2 +1,2 @@
-def aggregation():
-    pass
+def aggregation(data):
+    return data
