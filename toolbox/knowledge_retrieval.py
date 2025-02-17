@@ -207,7 +207,9 @@ def wiki_think(llm: LLMsBase, session: Session, env, question, to_print=True):
             thought = thought_action.strip()
             if thought.startswith('Finish:') or thought.startswith('finish:'):
                 thought = thought[len('Finish:'):].strip()
-            action = f'finish[{thought}]'
+            if not (thought.startswith('Finish[') or thought.startswith('finish[')):
+                thought = f'finish[{thought}]'
+            action = thought
 
         obs, r, done, info = step(env, action[0].lower() + action[1:])
         obs = obs.replace('\\n', '')
@@ -237,7 +239,7 @@ def knowledge_retrieval(llm, cfg, query):
     systems = prompts['system']
 
     wiki_systems = [SystemMessage('developer', systems['wiki-system'])]
-    wiki_session = Session()
+    wiki_session = Session(wiki_systems)
 
     _, info = wiki_think(llm, wiki_session, wiki_env, f'Query: {query}')
     res = info['answer']
