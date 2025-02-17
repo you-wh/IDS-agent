@@ -213,7 +213,10 @@ def wiki_think(llm: LLMsBase, session: Session, env, question, to_print=True):
         obs = obs.replace('\\n', '')
         step_str = f"Thought {i}: {thought}\nAction {i}: {action}\nObservation {i}: {obs}\n"
         session.add_message(SystemMessage('assistant', llm.get_content(completions)))
-        session.add_message(SystemMessage('user', f'Observation: {obs}'))
+        if done:
+            session.add_message(SystemMessage('user', f'Observation: {obs}\n\nAnswer: {info["answer"]}'))
+        else:
+            session.add_message(SystemMessage('user', f'Observation: {obs}'))
 
         if to_print:
             print(step_str)
@@ -233,7 +236,11 @@ def knowledge_retrieval(llm, cfg, query):
     prompts = cfg['prompts_description']
     systems = prompts['system']
 
-    wiki_systems = [SystemMessage('system', systems['wiki-system'])]
-    wiki_session = Session(wiki_systems)
+    wiki_systems = [SystemMessage('developer', systems['wiki-system'])]
+    wiki_session = Session()
 
-    wiki_think(llm, wiki_session, wiki_env, f'Query: {query}')
+    _, info = wiki_think(llm, wiki_session, wiki_env, f'Query: {query}')
+    res = info['answer']
+    if res.strip() == '':
+        res = 'No answer found.'
+    return res
