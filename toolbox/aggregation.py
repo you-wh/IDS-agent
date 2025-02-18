@@ -1,2 +1,2 @@
-def aggregation(data):
+def aggregation(llm, cfg, data):
     return data
