@@ -10,6 +10,9 @@ class KMaxWindow:
         self.k = k
         self.heap = []
 
+    def top(self):
+        return self.heap[0]
+
     def add(self, value):
         if len(self.heap) < self.k:
             heapq.heappush(self.heap, value)
