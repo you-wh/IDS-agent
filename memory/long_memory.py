@@ -30,13 +30,13 @@ class CoSENTTokenizer(Tokenizer):
 
 
 class OpenaiTokenizer(Tokenizer):
-    def tokenize(self, text, model="text-embedding-3-small"):
+    def tokenize(self, text):
         return self.client.embeddings.create(
             input=text,
-            model=model
+            model=self.model
         ).data[0].embedding
 
-    def __init__(self, api_key, base_url=None):
+    def __init__(self, api_key, model="text-embedding-3-small", base_url=None):
         if base_url is None:
             self.client = OpenAI(
                 api_key=api_key
@@ -46,6 +46,7 @@ class OpenaiTokenizer(Tokenizer):
                 api_key=api_key,
                 base_url=base_url
             )
+        self.model = model
 
 
 class ExternalSupportiveDocument:

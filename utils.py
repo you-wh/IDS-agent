@@ -1,4 +1,5 @@
 import heapq
+import os
 from abc import abstractmethod, ABCMeta, ABC
 
 from openai import OpenAI
@@ -27,6 +28,16 @@ class KMaxWindow:
 
     def get_max_k(self):
         return sorted(self.heap, reverse=True)
+
+
+def properties_parser(properties):
+    properties = {}
+    for key, item in properties.items():
+        if item['type'] == 'ENVERSION':
+            properties[key] = os.environ[item['content']]
+        elif item['type'] == 'TEXT':
+            properties[key] = item['content']
+    return properties
 
 
 def build_arguments(histories, prompt, prompt_relation):

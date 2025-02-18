@@ -21,5 +21,13 @@ llm:
 prompts-description: configs/prompts_description.json
 tools-description: configs/tools_description.json
 
+tokenizer:
+  name: openai
+  properties:
+    api-key:
+      type: ENVERSION
+      content: OPENAI_API_KEY
+
+top-k: 5
 data-dir: data
 output-dir: 'model_output'
