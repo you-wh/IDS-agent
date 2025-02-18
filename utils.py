@@ -10,8 +10,10 @@ class KMaxWindow:
         self.k = k
         self.heap = []
 
+        self.max = None
+
     def top(self):
-        return self.heap[0]
+        return self.max
 
     def add(self, value):
         if len(self.heap) < self.k:
@@ -19,6 +21,9 @@ class KMaxWindow:
         else:
             if value > self.heap[0]:
                 heapq.heapreplace(self.heap, value)
+
+        if self.max is None or self.max < value:
+            self.max = value
 
     def get_max_k(self):
         return sorted(self.heap, reverse=True)
