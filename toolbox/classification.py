@@ -1,5 +1,6 @@
 import json
 import re
+from abc import ABCMeta, abstractmethod
 
 from pydantic import BaseModel
 
@@ -18,42 +19,66 @@ class _Format(BaseModel):
 
 
 def extract_res(text: str):
-    if 'N/A' in text:
-        return 'N/A'
     text = text.replace('**Answer:**', 'Answer:')
-    pattern = r'Answer: Intrusion Type: (?P<intrusion_type>[a-zA-Z ]+) \(Confidence: (?P<confidence>[0-9\.]+)\)'
-    matches = re.finditer(pattern, text)
-    res = []
-    for match in matches:
-        res.append({
-            'Intrusion Type': match.group('intrusion_type'),
-            'Confidence': match.group('confidence')
-        })
-    return res
+    text = text.replace('**Answer**:', 'Answer:')
+    # pattern = r'Intrusion Type: (?P<intrusion_type>[a-zA-Z ]+) \(Confidence: (?P<confidence>[0-9\.]+)\)'
+    pattern = r'Intrusion Type: [a-zA-Z ]+ \(Confidence: [0-9\.]+\)'
+    return ','.join(re.findall(pattern, text))
 
 
-def classification(llm: LLMsBase, cfg, data):
-    prompts = cfg['prompts_description']
-    systems = prompts['system']
+class BaseClassifier(metaclass=ABCMeta):
+    def __call__(self, data):
+        return self.classify(data)
 
-    gather_systems = ['IDS-detection-system']
-    gather_prompts = ['IDS-detection']
-    gather = zip(gather_systems, gather_prompts)
-    other_options = [{'temperature': 0}, {'temperature': 0.1}, {'temperature': 0.2}, {'temperature': 0.3}]
+    @abstractmethod
+    def classify(self, data):
+        raise NotImplementedError
 
-    res = {}
-    for r_idx, other_option in enumerate(other_options):
-        for idx, (system, prompt) in enumerate(gather):
-            ids_prompt = prompts['prompt'][prompt]
 
-            question = ids_prompt['content']
-            if ids_prompt['if_format']:
-                argument = {ids_prompt['properties'][0]: data}
-                if isinstance(data, dict):
-                    argument[ids_prompt['properties'][0]] = json.dumps(data)
-                question = question.format(**argument)
-            llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])],
-                                             [SystemMessage('user', question)])
-            response = llm.get_content(llm.answer(llm_classifier_session.get_prompts(), other_option))
-            res[f'role-{r_idx}-{idx}'] = extract_res(response)
-    return res
+class LLMClassification(BaseClassifier):
+    def __init__(self, temperature, llm, cfg):
+        self.temperature = temperature
+        self.llm = llm
+
+        prompts = cfg['prompts_description']
+        systems = prompts['system']
+
+        self.ids_prompt = prompts['prompt']['IDS-detection']
+        self.llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])])
+
+    def classify(self, data):
+        question = self.ids_prompt['content']
+        if self.ids_prompt['if_format']:
+            argument = {self.ids_prompt['properties'][0]: data}
+            if isinstance(data, dict):
+                argument[self.ids_prompt['properties'][0]] = json.dumps(data)
+            question = question.format(**argument)
+        question = [SystemMessage('user', question)]
+        res = []
+        for _ in range(int(self.temperature * 5 + 2)):
+            response = self.llm.get_content(
+                self.llm.answer(self.llm_classifier_session.get_prompts() + question,
+                                {'temperature': self.temperature}))
+            res.append(extract_res(response))
+        return res
+
+
+model_list = {
+    'role-temperature-0': lambda llm, cfg, data: LLMClassification(0, llm, cfg)(data),
+    'role-temperature-0.1': lambda llm, cfg, data: LLMClassification(0.1, llm, cfg)(data),
+    'role-temperature-0.2': lambda llm, cfg, data: LLMClassification(0.2, llm, cfg)(data),
+    'role-temperature-0.3': lambda llm, cfg, data: LLMClassification(0.3, llm, cfg)(data)
+}
+
+model_name_list = list(model_list.keys())
+
+
+def classification(llm: LLMsBase, cfg, model_name, data):
+    cur_res = model_list[model_name](llm, cfg, data)
+    if isinstance(cur_res, list):
+        res = []
+        for idx, item in enumerate(cur_res):
+            res.append(f'{model_name}-{idx} predictions: {item}')
+        return '\n'.join(res)
+    else:
+        return f'{model_name} predictions: {cur_res}'
