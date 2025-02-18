@@ -137,7 +137,6 @@ class WikiEnv(gym.Env):
         if self.answer is not None:  # already finished
             done = True
             return self.obs, reward, done, self._get_info()
-        "fff".startswith("ff", )
         if action.startswith("search[") and action.endswith("]"):
             entity = action[len("search["):-1]
             # entity_ = entity.replace(" ", "_")
