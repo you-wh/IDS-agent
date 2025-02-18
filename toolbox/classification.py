@@ -38,18 +38,22 @@ def classification(llm: LLMsBase, cfg, data):
 
     gather_systems = ['IDS-detection-system']
     gather_prompts = ['IDS-detection']
-    res = {}
-    for idx, (system, prompt) in enumerate(zip(gather_systems, gather_prompts)):
-        ids_prompt = prompts['prompt'][prompt]
+    gather = zip(gather_systems, gather_prompts)
+    other_options = [{'temperature': 0}, {'temperature': 0.1}, {'temperature': 0.2}, {'temperature': 0.3}]
 
-        question = ids_prompt['content']
-        if ids_prompt['if_format']:
-            argument = {ids_prompt['properties'][0]: data}
-            if isinstance(data, dict):
-                argument[ids_prompt['properties'][0]] = json.dumps(data)
-            question = question.format(**argument)
-        llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])],
-                                         [SystemMessage('user', question)])
-        response = llm.get_content(llm.answer(llm_classifier_session.get_prompts()))
-        res[f'role{idx}'] = extract_res(response)
+    res = {}
+    for r_idx, other_option in enumerate(other_options):
+        for idx, (system, prompt) in enumerate(gather):
+            ids_prompt = prompts['prompt'][prompt]
+
+            question = ids_prompt['content']
+            if ids_prompt['if_format']:
+                argument = {ids_prompt['properties'][0]: data}
+                if isinstance(data, dict):
+                    argument[ids_prompt['properties'][0]] = json.dumps(data)
+                question = question.format(**argument)
+            llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])],
+                                             [SystemMessage('user', question)])
+            response = llm.get_content(llm.answer(llm_classifier_session.get_prompts(), other_option))
+            res[f'role-{r_idx}-{idx}'] = extract_res(response)
     return res
