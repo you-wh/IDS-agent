@@ -40,7 +40,7 @@ class LLMClassification(BaseClassifier):
         self.temperature = temperature
         self.llm = llm
 
-        prompts = cfg['prompts_description']
+        prompts = cfg['prompts-description']
         systems = prompts['system']
 
         self.ids_prompt = prompts['prompt']['IDS-detection']
@@ -48,7 +48,7 @@ class LLMClassification(BaseClassifier):
 
     def classify(self, data):
         question = self.ids_prompt['content']
-        if self.ids_prompt['if_format']:
+        if self.ids_prompt['if-format']:
             argument = {self.ids_prompt['properties'][0]: data}
             if isinstance(data, dict):
                 argument[self.ids_prompt['properties'][0]] = json.dumps(data)

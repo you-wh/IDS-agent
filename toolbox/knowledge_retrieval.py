@@ -1,3 +1,4 @@
+import os.path
 import time
 
 import gym
@@ -5,8 +6,8 @@ import requests
 from bs4 import BeautifulSoup
 from pydantic import BaseModel
 
-from memory import Session
-from utils import SystemMessage, LLMsBase
+from memory import Session, ExternalSupportiveDocument, build_tokenizer
+from utils import SystemMessage, LLMsBase, get_system_prompt
 
 
 class WikiInputFormat(BaseModel):
@@ -186,9 +187,17 @@ def step(env, action):
             attempts += 1
 
 
-def wiki_think(llm: LLMsBase, session: Session, env, question, to_print=True):
-    done, r, info = None, None, None
+def wiki_think(llm: LLMsBase, cfg, question, to_print=True):
+    env = WikiEnv()
 
+    prompts = cfg['prompts-description']
+    systems = prompts['system']
+
+    wiki_systems = [SystemMessage('developer', systems['wiki-system'])]
+    session = Session(wiki_systems)
+
+    done, r, info = None, None, None
+    # -------------------
     if to_print:
         print(question)
     session.add_message(SystemMessage('user', question))
@@ -232,17 +241,48 @@ def wiki_think(llm: LLMsBase, session: Session, env, question, to_print=True):
     return r, info
 
 
+def support_document_search(llm: LLMsBase, cfg, question):
+    top_k = cfg['top-k']
+    tokenizer = build_tokenizer(cfg['tokenizer'])
+    esd = ExternalSupportiveDocument(os.path.join(cfg['data-dir'], 'supportive_document'), tokenizer)
+
+    systems, prompts = get_system_prompt(cfg)
+
+    query = llm.answer([SystemMessage('developer', systems['question-text']), SystemMessage('user', question)])
+    text_embedding = tokenizer(llm.get_content(query))
+    res = '\n\n'.join(list(f'<text>\n{item}\n</text>' for item in esd.query(text_embedding, top_k)))
+
+    summary_prompt = prompts['external-knowledge-summary']
+    task_des = summary_prompt['content']
+    if summary_prompt['if-format']:
+        task_des = task_des.format(**{summary_prompt['properties'][0]: res})
+    return llm.get_content(
+        llm.answer([SystemMessage('developer', systems['summary-system']),
+                    SystemMessage('user', task_des)]))
+
+
 def knowledge_retrieval(llm, cfg, query):
-    wiki_env = WikiEnv()
+    _, info = wiki_think(llm, cfg, f'Query: {query}')
+    external_knowledge = support_document_search(llm, cfg, query)
 
-    prompts = cfg['prompts_description']
-    systems = prompts['system']
+    gather_res = {
+        'Wikipedia search': info['answer'],
+        'External knowledge base retrieval': external_knowledge
+    }
+    res = []
+    for key, item in gather_res.items():
+        item = item.strip()
+        if item == '':
+            item = 'No answer found.'
+        res.append(f'{key}:\n<text>\n{item}\n</text>')
 
-    wiki_systems = [SystemMessage('developer', systems['wiki-system'])]
-    wiki_session = Session(wiki_systems)
+    systems, prompts = get_system_prompt(cfg)
 
-    _, info = wiki_think(llm, wiki_session, wiki_env, f'Query: {query}')
-    res = info['answer']
-    if res.strip() == '':
-        res = 'No answer found.'
-    return res
+    sum_prompt = prompts['external-knowledge-summary']
+    task_des = sum_prompt['content']
+    if sum_prompt['if-format']:
+        task_des = task_des.format(**{sum_prompt['properties'][0]: '\n\n'.join(res)})
+
+    return llm.get_content(
+        llm.answer([SystemMessage('developer', systems['summary-system']),
+                    SystemMessage('user', task_des)]))

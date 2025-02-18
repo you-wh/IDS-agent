@@ -6,6 +6,11 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 
+def get_system_prompt(cfg):
+    prompt_description = cfg['prompts-description']
+    return prompt_description['system'], prompt_description['prompt']
+
+
 class KMaxWindow:
     def __init__(self, k):
         self.k = k
