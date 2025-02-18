@@ -1,10 +1,27 @@
+import heapq
 from abc import abstractmethod, ABCMeta, ABC
 
 from openai import OpenAI
 from pydantic import BaseModel
 
 
-def _build_arguments(histories, prompt, prompt_relation):
+class KMaxWindow:
+    def __init__(self, k):
+        self.k = k
+        self.heap = []
+
+    def add(self, value):
+        if len(self.heap) < self.k:
+            heapq.heappush(self.heap, value)
+        else:
+            if value > self.heap[0]:
+                heapq.heapreplace(self.heap, value)
+
+    def get_max_k(self):
+        return sorted(self.heap, reverse=True)
+
+
+def build_arguments(histories, prompt, prompt_relation):
     arguments = {}
     for argument in prompt['properties']:
         arguments[argument] = histories[prompt_relation[argument]]
