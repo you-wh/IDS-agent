@@ -24,7 +24,7 @@ tools-description: configs/tools_description.json
 tokenizer:
   name: openai
   properties:
-    api-key:
+    api_key:
       type: ENVERSION
       content: OPENAI_API_KEY
 

@@ -2,8 +2,17 @@ import heapq
 import os
 from abc import abstractmethod, ABCMeta, ABC
 
+import yaml
 from openai import OpenAI
 from pydantic import BaseModel
+
+
+def read_yaml(path):
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+    with open(path, 'r') as f:
+        res = yaml.load(f, Loader=yaml.Loader)
+    return res
 
 
 def get_system_prompt(cfg):
@@ -36,13 +45,13 @@ class KMaxWindow:
 
 
 def properties_parser(properties):
-    properties = {}
+    arguments = {}
     for key, item in properties.items():
         if item['type'] == 'ENVERSION':
-            properties[key] = os.environ[item['content']]
+            arguments[key] = os.environ[item['content']]
         elif item['type'] == 'TEXT':
-            properties[key] = item['content']
-    return properties
+            arguments[key] = item['content']
+    return arguments
 
 
 def build_arguments(histories, prompt, prompt_relation):
