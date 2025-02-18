@@ -53,11 +53,48 @@ class ExternalSupportiveDocument:
         self.client = chromadb.PersistentClient(path=path)
         self.tokenizer = lambda text: tokenizer.tokenize(text)
 
+    def get_collection(self):
+        return self.client.get_or_create_collection(name='document', embedding_function=self.tokenizer)
+
     def query(self, query_embeddings, n_results=1, where=None, where_document=None):
-        collection = self.client.get_or_create_collection(name='document', embedding_function=self.tokenizer)
+        collection = self.get_collection()
         return collection.query(
             query_embeddings=query_embeddings,
             n_results=n_results,
+            where=where,
+            where_document=where_document
+        )
+
+    def add(self, ids=None, embeddings=None, metadatas=None, documents=None):
+        collection = self.get_collection()
+        collection.add(
+            ids=ids,
+            embeddings=embeddings,
+            metadatas=metadatas,
+            documents=documents
+        )
+
+    def get(self, ids=None, where=None, where_document=None):
+        collection = self.get_collection()
+        return collection.get(
+            ids=ids,
+            where=where,
+            where_document=where_document
+        )
+
+    def update(self, ids, embeddings=None, metadatas=None, documents=None):
+        collection = self.get_collection()
+        collection.update(
+            ids=ids,
+            embeddings=embeddings,
+            metadatas=metadatas,
+            documents=documents
+        )
+
+    def delete(self, ids=None, where=None, where_document=None):
+        collection = self.get_collection()
+        collection.delete(
+            ids=ids,
             where=where,
             where_document=where_document
         )
