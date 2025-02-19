@@ -10,23 +10,23 @@ from action_strategy import load_data_line, data_preprocessing, classifier, memo
 from llms import build_llm
 from memory import Session, LTMDataStructure, build_tokenizer
 from parse import get_arguments, load_cfg
-from utils import get_system_prompt, SystemMessage
+from utils import get_system_prompt, SystemMessage, LLMSelfAdaptiveException
 
 
 def parse_thought(text: str):
-    pattern = r'[Tt]hought:?'
+    pattern = r'[Tt]hought: ?'
     match = re.match(pattern, text)
     if match is None:
-        raise Exception('Invalid Thought')
+        raise LLMSelfAdaptiveException('Invalid Thought')
     span = match.span()
     return text[span[1]:].strip()
 
 
 def parse_action_input(text: str):
-    pattern = r'[Aa]ction [Ii]nput:?'
+    pattern = r'[Aa]ction [Ii]nput: ?'
     match = re.match(pattern, text)
     if match is None:
-        raise Exception('Invalid Action')
+        raise LLMSelfAdaptiveException('Invalid Action Input')
     span = match.span()
     return text[span[1]:].strip()
 
@@ -34,7 +34,7 @@ def parse_action_input(text: str):
 def parse_response(response: str):
     response = response.strip().replace('*', '')
 
-    action_pattern = re.compile('\s*[Aa]ction:? ?([a-zA-Z0-9_]*)\s*')
+    action_pattern = re.compile('\s+[Aa]ction: ?([a-zA-Z0-9_]*)\s+')
     match = action_pattern.search(response)
     if match is not None:
         span = match.span()
@@ -46,7 +46,7 @@ def parse_response(response: str):
             'Action Input': parse_action_input(action_input),
         }
 
-    final_pattern = re.compile('\s*[Ff]inal [Aa]nswer:?\s*')
+    final_pattern = re.compile('\s+[Ff]inal [Aa]nswer:\s+')
     match = final_pattern.search(response)
     if match is not None:
         span = match.span()
@@ -56,7 +56,10 @@ def parse_response(response: str):
             'Thought': parse_thought(thought),
             'Final Result': final_result,
         }
-    raise Exception('Incorrect response format')
+    raise LLMSelfAdaptiveException(
+        'Incorrect response format. '
+        'The possible reason is the necessary line breaks between "Thought," "Action," or "Final Answer. '
+        'Please output strictly in the format indicated.')
 
 
 def ids(cfg, llm, tokenizer, action_adapter):
@@ -67,7 +70,7 @@ def ids(cfg, llm, tokenizer, action_adapter):
     system, prompt = SystemMessage('developer', systems['IDS-General']), prompts['user-input']
     session = Session([system])
 
-    llm = llm['openai']
+    llm = llm['xiaoai']
 
     for idx in range(n_row):
         session.clear_history()
@@ -81,8 +84,6 @@ def ids(cfg, llm, tokenizer, action_adapter):
             response = llm.get_content(completion)
             try:
                 response_format = parse_response(response)
-                session.add_message(SystemMessage('assistant', response))
-
                 if 'Final Result' in response_format:
                     state.y = response_format['Final Result']
                     # TODO: Save result
@@ -93,9 +94,17 @@ def ids(cfg, llm, tokenizer, action_adapter):
                 state.R.append(response_format['Thought'])
                 state.A.append(response_format['Action'])
                 state.O.append(observation)
+                session.add_message(SystemMessage('assistant', response))
                 session.add_message(SystemMessage('user', f'Observation: {observation}'))
+            except LLMSelfAdaptiveException as e:
+                print(e)
+
+                # handling llm self-adaptive exception
+                session.add_message(SystemMessage('assistant', response))
+                session.add_message(SystemMessage('user', str(e)))
             except Exception as e:
                 print(e)
+                exit(-1)
 
 
 def build_task(cfg):
@@ -114,7 +123,6 @@ def build_task(cfg):
         llm[key] = build_llm(**arguments)
     # builder = Builder(llm, cfg)
 
-    # TODO: waiting to implement
     action_strategy = {
         'load_data_line': partial(load_data_line, cfg),
         'data_preprocessing': partial(data_preprocessing, llm, cfg),
