@@ -1,5 +1,5 @@
 from .aggregation import aggregation
-from .classification import classification
+from .classification import classification, model_name_list
 from .data_extraction import data_extraction
 from .knowledge_retrieval import knowledge_retrieval
 from .long_memory_retrieval import long_term_memory_retrieval
@@ -10,4 +10,5 @@ __all__ = ['aggregation',
            'data_extraction',
            'knowledge_retrieval',
            'long_term_memory_retrieval',
-           'preprocessing']
+           'preprocessing',
+           'model_name_list']

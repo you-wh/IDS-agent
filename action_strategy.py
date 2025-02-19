@@ -12,24 +12,34 @@ def input_covert_json(action_input):
     try:
         return json.loads(action_input)
     except:
-        raise LLMSelfAdaptiveException('"Action Input" is in an illegal JSON format')
+        raise LLMSelfAdaptiveException('"Action Input" is not in an legal JSON format')
 
 
 def load_data_line(cfg, response_format, session, state):
     response_format = input_covert_json(response_format['Action Input'])
     if 'line_number' not in response_format:
         raise LLMSelfAdaptiveException(f'Data format error, missing "line_number" field')
+    if 'file_name' in response_format:
+        response_format['filename'] = response_format['file_name']
+        del response_format['file_name']
     if 'filename' not in response_format:
         raise LLMSelfAdaptiveException(f'Data format error, missing "filename" field')
     res = data_extraction(cfg, filename=response_format['filename'],
                           line_number=response_format['line_number'])
-    state.y = res['label']
-    del res['label']
-    return res
+    res = json.loads(res)
+    if 'Label' in res:
+        state.y = res['Label']
+        del res['Label']
+    return json.dumps(res)
 
 
 def data_preprocessing(llm, cfg, response_format, session, state: LTMDataStructure):
-    x = preprocessing(llm[main_llm], cfg, response_format['Action Input'])
+    try:
+        response_format = json.loads(response_format['Action Input'])
+    except:
+        raise LLMSelfAdaptiveException(
+            f'"Action Input" is not in an legal JSON format, perhaps the data is incomplete.')
+    x = preprocessing(llm[main_llm], cfg, response_format)
     state.x = x
     return x
 

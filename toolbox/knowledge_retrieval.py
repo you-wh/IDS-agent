@@ -192,7 +192,7 @@ def wiki_think(llm: LLMsBase, cfg, question, to_print=True):
     prompts = cfg['prompts-description']
     systems = prompts['system']
 
-    wiki_systems = [SystemMessage('developer', systems['wiki-system'])]
+    wiki_systems = [SystemMessage('system', systems['wiki-system'])]
     session = Session(wiki_systems)
 
     done, r, info = None, None, None
@@ -247,7 +247,7 @@ def support_document_search(llm: LLMsBase, cfg, question):
 
     systems, prompts = get_system_prompt(cfg)
 
-    query = llm.answer([SystemMessage('developer', systems['question-text']), SystemMessage('user', question)])
+    query = llm.answer([SystemMessage('system', systems['question-text']), SystemMessage('user', question)])
     text_embedding = tokenizer(llm.get_content(query))
     res = '\n\n'.join(list(f'<text>\n{item}\n</text>' for item in esd.query(text_embedding, top_k)))
 
@@ -256,7 +256,7 @@ def support_document_search(llm: LLMsBase, cfg, question):
     if summary_prompt['if-format']:
         task_des = task_des.format(**{summary_prompt['properties'][0]: res})
     return llm.get_content(
-        llm.answer([SystemMessage('developer', systems['summary-system']),
+        llm.answer([SystemMessage('system', systems['summary-system']),
                     SystemMessage('user', task_des)]))
 
 
@@ -283,5 +283,5 @@ def knowledge_retrieval(llm, cfg, query):
         task_des = task_des.format(**{sum_prompt['properties'][0]: '\n\n'.join(res)})
 
     return llm.get_content(
-        llm.answer([SystemMessage('developer', systems['summary-system']),
+        llm.answer([SystemMessage('system', systems['summary-system']),
                     SystemMessage('user', task_des)]))
