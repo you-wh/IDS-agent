@@ -1,4 +1,130 @@
+import os
+import re
+import time
+
 from dotenv import load_dotenv
+
+from builder import Builder
+from llms import build_llm
+from memory import Session, LTMDataStructure, build_tokenizer
+from parse import get_arguments, load_cfg
+from utils import count_csv_n_rows, get_system_prompt, SystemMessage
+
+
+def parse_thought(text: str):
+    pattern = r'[Tt]hought:?'
+    match = re.match(pattern, text)
+    if match is None:
+        raise Exception('Invalid Thought')
+    span = match.span()
+    return text[span[1]:].strip()
+
+
+def parse_action_input(text: str):
+    pattern = r'[Aa]ction [Ii]nput:?'
+    match = re.match(pattern, text)
+    if match is None:
+        raise Exception('Invalid Action')
+    span = match.span()
+    return text[span[1]:].strip()
+
+
+def parse_response(response: str):
+    response = response.strip().replace('*', '')
+
+    action_pattern = re.compile('\s*[Aa]ction:? ?([a-zA-Z0-9_]*)\s*')
+    match = action_pattern.search(response)
+    if match is not None:
+        span = match.span()
+        thought = response[:span[0]].strip()
+        action_input = response[span[1]:].strip()
+        return {
+            'Thought': parse_thought(thought),
+            'Action': match.group(1),
+            'Action Input': parse_action_input(action_input),
+        }
+
+    final_pattern = re.compile('\s*[Ff]inal [Aa]nswer:?\s*')
+    match = final_pattern.search(response)
+    if match is not None:
+        span = match.span()
+        thought = response[:span[0]].strip()
+        final_result = response[span[1]:].strip()
+        return {
+            'Thought': parse_thought(thought),
+            'Final Result': final_result,
+        }
+    raise Exception('Incorrect response format')
+
+
+def ids(cfg, llm, tokenizer, builder, action_strategy):
+    filename = cfg['dataset']
+    n_row = count_csv_n_rows(os.path.join(cfg['data-dir'], filename))
+    systems, prompts = get_system_prompt(cfg)
+    system, prompt = SystemMessage('developer', systems['IDS-General']), prompts['user-input']
+    session = Session([system])
+
+    llm = llm['openai']
+
+    for idx in range(n_row):
+        session.clear_history()
+        state = LTMDataStructure(time.time(), '', [], [], [], '', tokenizer)
+        user_input = prompt['content'].format(file_name=cfg['dataset'], line_number=idx + 1)
+        session.add_message(SystemMessage('user', user_input))
+
+        while True:
+            completion = llm.answer(session.get_prompts())
+
+            response = llm.getcontext(completion)
+            try:
+                response_format = parse_response(response)
+                session.add_message(SystemMessage('assistant', response))
+
+                if 'Final Result' in response_format:
+                    # TODO: Save result
+                    break
+
+                observation = action_strategy[response_format['Action']](builder, response_format, session, state)
+                session.add_message(SystemMessage('user', f'Observation: {observation}'))
+            except Exception as e:
+                print(e)
+
+
+def build_task(cfg):
+    # TODO: waiting to implement
+    action_strategy = {
+        'load_data_line': None,
+        'data_preprocessing': None,
+        'classifier': None,
+        'memory_retrieve': None,
+        'knowledge_retrieve': None,
+        'aggregation': None
+    }
+
+    llm = {}
+    for key, item in cfg['llm']:
+        arguments = {
+            'llm_model': item,
+            'api_key': os.environ[item['api-key']],
+            'base_url': None,
+            'base_option': None
+        }
+        if 'base-url' in item:
+            arguments['base_url'] = os.environ[item['base-url']]
+        if 'base-option' in item:
+            arguments['base_option'] = item['base-option']
+        llm[key] = build_llm(**arguments)
+    builder = Builder(llm, cfg)
+
+    return action_strategy, llm, build_tokenizer(cfg['tokenizer']), builder
+
 
 if __name__ == '__main__':
     load_dotenv()
+
+    args = get_arguments()
+    cfg = load_cfg(args.config)
+    cfg['dataset'] = args.dataset
+
+    action_strategy, llm, tokenizer, builder = build_task(cfg)
+    ids(cfg, llm, tokenizer, builder, action_strategy)
