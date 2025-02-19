@@ -1,5 +1,5 @@
 from utils import properties_parser
-from .long_memory import LTMDataStructure, OpenaiTokenizer, Tokenizer, ExternalSupportiveDocument
+from .long_memory import LTMDataStructure, OpenaiTokenizer, Tokenizer, ExternalSupportiveDocument, LTM
 from .short_memory import Session, SessionManager
 
 tokenizer_list = {
@@ -14,4 +14,4 @@ def build_tokenizer(cfg):
 
 
 __all__ = ['Session', 'SessionManager', 'LTMDataStructure', 'OpenaiTokenizer', 'Tokenizer',
-           'ExternalSupportiveDocument', 'build_tokenizer']
+           'ExternalSupportiveDocument', 'build_tokenizer', 'LTM']
