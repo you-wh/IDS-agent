@@ -4,12 +4,11 @@ import time
 from functools import partial
 
 from dotenv import load_dotenv
-from openai import BadRequestError
 
 from action_strategy import load_data_line, data_preprocessing, classifier, memory_retrieve, knowledge_retrieve, \
     aggregation
 from llms import build_llm
-from memory import Session, LTMDataStructure, build_tokenizer
+from memory import Session, LTMDataStructure, build_tokenizer, LTM
 from parse import get_arguments, load_cfg
 from toolbox import model_name_list
 from utils import get_system_prompt, SystemMessage, LLMSelfAdaptiveException
@@ -75,45 +74,42 @@ def ids(cfg, llm, tokenizer, action_adapter):
     session = Session([system])
 
     llm = llm['xiaoai']
+    ltm = LTM(cfg['long-term-memory-base'])
 
     for idx in range(n_row):
         session.clear_history()
-        state = LTMDataStructure(time.time(), '', [], [], [], '', tokenizer)
+        state = LTMDataStructure(time.time(), '', [], [], [], {}, '', tokenizer)
         user_input = prompt['content'].format(file_name=filename, line_number=idx + 1)
         session.add_message(SystemMessage('user', user_input))
 
         while True:
+            completion = llm.answer(session.get_prompts())
+
+            response = llm.get_content(completion)
             try:
-                completion = llm.answer(session.get_prompts())
+                response_format = parse_response(response)
+                if 'Final Result' in response_format:
+                    state.final = response_format['Final Result']
+                    ltm.save_data(state)
+                    # TODO: save result
+                    break
 
-                response = llm.get_content(completion)
-                try:
-                    response_format = parse_response(response)
-                    if 'Final Result' in response_format:
-                        state.y = response_format['Final Result']
-                        # TODO: Save result
-                        break
+                observation = action_adapter[response_format['Action']](response_format, session, state)
 
-                    observation = action_adapter[response_format['Action']](response_format, session, state)
-
-                    state.R.append(response_format['Thought'])
-                    state.A.append(response_format['Action'])
-                    state.O.append(observation)
-                    session.add_message(SystemMessage('assistant', response))
-                    session.add_message(SystemMessage('user', f'Observation: {observation}'))
-                except LLMSelfAdaptiveException as e:
-                    print(e)
-
-                    # handling llm self-adaptive exception
-                    session.add_message(SystemMessage('assistant', response))
-                    session.add_message(SystemMessage('user', str(e)))
-                except Exception as e:
-                    print(e)
-                    exit(-1)
-            except BadRequestError as e:
+                state.R.append(response_format['Thought'])
+                state.A.append(response_format['Action'])
+                state.O.append(observation)
+                session.add_message(SystemMessage('assistant', response))
+                session.add_message(SystemMessage('user', f'Observation: {observation}'))
+            except LLMSelfAdaptiveException as e:
                 print(e)
 
-                time.sleep(0.1)
+                # handling llm self-adaptive exception
+                session.add_message(SystemMessage('assistant', response))
+                session.add_message(SystemMessage('user', str(e)))
+            except Exception as e:
+                print(e)
+                exit(-1)
 
 
 def build_task(cfg):

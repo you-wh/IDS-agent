@@ -1,4 +1,3 @@
-import os.path
 import time
 
 import gym
@@ -243,7 +242,7 @@ def wiki_think(llm: LLMsBase, cfg, question, to_print=True):
 def support_document_search(llm: LLMsBase, cfg, question):
     top_k = cfg['top-k']
     tokenizer = build_tokenizer(cfg['tokenizer'])
-    esd = ExternalSupportiveDocument(os.path.join(cfg['data-dir'], 'supportive_document'), tokenizer)
+    esd = ExternalSupportiveDocument(cfg['external-knowledge-base'], tokenizer)
 
     systems, prompts = get_system_prompt(cfg)
 

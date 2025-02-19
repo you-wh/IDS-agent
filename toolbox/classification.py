@@ -4,7 +4,7 @@ from abc import ABCMeta, abstractmethod
 
 from pydantic import BaseModel
 
-from memory import Session
+from memory import Session, LTMDataStructure
 from utils import SystemMessage, LLMsBase
 
 
@@ -19,8 +19,7 @@ class _Format(BaseModel):
 
 
 def extract_res(text: str):
-    text = text.replace('**Answer:**', 'Answer:')
-    text = text.replace('**Answer**:', 'Answer:')
+    text = text.replace('*', '')
     # pattern = r'Intrusion Type: (?P<intrusion_type>[a-zA-Z ]+) \(Confidence: (?P<confidence>[0-9\.]+)\)'
     pattern = r'Intrusion Type: [a-zA-Z ]+ \(Confidence: [0-9\.]+\)'
     return ','.join(re.findall(pattern, text))
@@ -73,12 +72,20 @@ model_list = {
 model_name_list = list(model_list.keys())
 
 
-def classification(llm: LLMsBase, cfg, model_name, data):
+def classification(llm: LLMsBase, cfg, model_name, data, state: LTMDataStructure):
     cur_res = model_list[model_name](llm, cfg, data)
     if isinstance(cur_res, list):
         res = []
         for idx, item in enumerate(cur_res):
-            res.append(f'{model_name}-{idx} predictions: {item}')
+            cur = f'{model_name}-{idx} predictions: {item}'
+            res.append(cur)
+            if 'predictions' not in state.y:
+                state.y.predictions = []
+            state.y.predictions.append(cur)
         return '\n'.join(res)
     else:
-        return f'{model_name} predictions: {cur_res}'
+        cur = f'{model_name} predictions: {cur_res}'
+        if 'predictions' not in state.y:
+            state.y.predictions = []
+        state.y.predictions.append(cur)
+        return cur

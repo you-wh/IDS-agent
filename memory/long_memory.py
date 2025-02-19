@@ -112,7 +112,8 @@ class LTMDataStructure:
     R: list[str]
     A: list[str]
     O: list[str]
-    y: str
+    y: dict
+    final: str
 
     tokenizer: Tokenizer = field(default=None, repr=False)
 

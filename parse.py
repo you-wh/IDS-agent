@@ -19,6 +19,8 @@ def get_arguments():
 def load_cfg(base_cfg):
     cfg = read_yaml(base_cfg)
     cfg['prompts-description'] = read_yaml(cfg['prompts-description'])
+    cfg['long-term-memory-base'] = os.path.join(cfg['data-dir'], 'long_term_memory_base')
+    cfg['external-knowledge-base'] = os.path.join(cfg['data-dir'], 'external_knowledge_base')
     return cfg
 
 

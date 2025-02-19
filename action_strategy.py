@@ -28,7 +28,7 @@ def load_data_line(cfg, response_format, session, state):
                           line_number=response_format['line_number'])
     res = json.loads(res)
     if 'Label' in res:
-        state.y = res['Label']
+        state.y['Label'] = res['Label']
         del res['Label']
     return json.dumps(res)
 
@@ -39,7 +39,11 @@ def data_preprocessing(llm, cfg, response_format, session, state: LTMDataStructu
     except:
         raise LLMSelfAdaptiveException(
             f'"Action Input" is not in an legal JSON format, perhaps the data is incomplete.')
-    x = preprocessing(llm[main_llm], cfg, response_format)
+    if 'data' in response_format:
+        response_format = response_format['data']
+    elif len(response_format) == 1:
+        response_format = next(iter(response_format.values()))
+    x = json.dumps(preprocessing(llm[main_llm], cfg, response_format))
     state.x = x
     return x
 
@@ -47,10 +51,11 @@ def data_preprocessing(llm, cfg, response_format, session, state: LTMDataStructu
 def classifier(llm, cfg, response_format, session, state):
     response_format = input_covert_json(response_format['Action Input'])
     if 'model_name' not in response_format:
-        raise LLMSelfAdaptiveException(f'Data format error, missing "cmodel_name" field')
+        raise LLMSelfAdaptiveException(f'Data format error, missing "model_name" field')
     if 'data' not in response_format:
         raise LLMSelfAdaptiveException(f'Data format error, missing "data" field')
-    return classification(llm[main_llm], cfg, model_name=response_format['model_name'], data=response_format['data'])
+    return classification(llm[main_llm], cfg, model_name=response_format['model_name'], data=response_format['data'],
+                          state=state)
 
 
 def memory_retrieve(llm, cfg, response_format, session, state):
