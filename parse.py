@@ -18,7 +18,7 @@ def get_arguments():
 
 def load_cfg(base_cfg):
     cfg = read_yaml(base_cfg)
-    cfg.update(read_yaml(cfg['prompts-description']))
+    cfg['prompts-description'] = read_yaml(cfg['prompts-description'])
     return cfg
 
 

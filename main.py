@@ -1,14 +1,16 @@
 import os
 import re
 import time
+from functools import partial
 
 from dotenv import load_dotenv
 
-from builder import Builder
+from action_strategy import load_data_line, data_preprocessing, classifier, memory_retrieve, knowledge_retrieve, \
+    aggregation
 from llms import build_llm
 from memory import Session, LTMDataStructure, build_tokenizer
 from parse import get_arguments, load_cfg
-from utils import count_csv_n_rows, get_system_prompt, SystemMessage
+from utils import get_system_prompt, SystemMessage
 
 
 def parse_thought(text: str):
@@ -57,9 +59,10 @@ def parse_response(response: str):
     raise Exception('Incorrect response format')
 
 
-def ids(cfg, llm, tokenizer, builder, action_strategy):
+def ids(cfg, llm, tokenizer, action_adapter):
     filename = cfg['dataset']
-    n_row = count_csv_n_rows(os.path.join(cfg['data-dir'], filename))
+    # n_row = count_csv_n_rows(os.path.join(cfg['data-dir'], filename))
+    n_row = 124  # testing
     systems, prompts = get_system_prompt(cfg)
     system, prompt = SystemMessage('developer', systems['IDS-General']), prompts['user-input']
     session = Session([system])
@@ -69,42 +72,37 @@ def ids(cfg, llm, tokenizer, builder, action_strategy):
     for idx in range(n_row):
         session.clear_history()
         state = LTMDataStructure(time.time(), '', [], [], [], '', tokenizer)
-        user_input = prompt['content'].format(file_name=cfg['dataset'], line_number=idx + 1)
+        user_input = prompt['content'].format(file_name=filename, line_number=idx + 1)
         session.add_message(SystemMessage('user', user_input))
 
         while True:
             completion = llm.answer(session.get_prompts())
 
-            response = llm.getcontext(completion)
+            response = llm.get_content(completion)
             try:
                 response_format = parse_response(response)
                 session.add_message(SystemMessage('assistant', response))
 
                 if 'Final Result' in response_format:
+                    state.y = response_format['Final Result']
                     # TODO: Save result
                     break
 
-                observation = action_strategy[response_format['Action']](builder, response_format, session, state)
+                observation = action_adapter[response_format['Action']](response_format, session, state)
+
+                state.R.append(response_format['Thought'])
+                state.A.append(response_format['Action'])
+                state.O.append(observation)
                 session.add_message(SystemMessage('user', f'Observation: {observation}'))
             except Exception as e:
                 print(e)
 
 
 def build_task(cfg):
-    # TODO: waiting to implement
-    action_strategy = {
-        'load_data_line': None,
-        'data_preprocessing': None,
-        'classifier': None,
-        'memory_retrieve': None,
-        'knowledge_retrieve': None,
-        'aggregation': None
-    }
-
     llm = {}
-    for key, item in cfg['llm']:
+    for key, item in cfg['llm'].items():
         arguments = {
-            'llm_model': item,
+            'llm_model': item['llm-model'],
             'api_key': os.environ[item['api-key']],
             'base_url': None,
             'base_option': None
@@ -114,9 +112,19 @@ def build_task(cfg):
         if 'base-option' in item:
             arguments['base_option'] = item['base-option']
         llm[key] = build_llm(**arguments)
-    builder = Builder(llm, cfg)
+    # builder = Builder(llm, cfg)
 
-    return action_strategy, llm, build_tokenizer(cfg['tokenizer']), builder
+    # TODO: waiting to implement
+    action_strategy = {
+        'load_data_line': partial(load_data_line, cfg),
+        'data_preprocessing': partial(data_preprocessing, llm, cfg),
+        'classifier': partial(classifier, llm, cfg),
+        'memory_retrieve': partial(memory_retrieve, llm, cfg),
+        'knowledge_retrieve': partial(knowledge_retrieve, llm, cfg),
+        'aggregation': partial(aggregation, llm, cfg),
+    }
+
+    return action_strategy, llm, build_tokenizer(cfg['tokenizer'])
 
 
 if __name__ == '__main__':
@@ -126,5 +134,5 @@ if __name__ == '__main__':
     cfg = load_cfg(args.config)
     cfg['dataset'] = args.dataset
 
-    action_strategy, llm, tokenizer, builder = build_task(cfg)
-    ids(cfg, llm, tokenizer, builder, action_strategy)
+    action_strategy, llm, tokenizer = build_task(cfg)
+    ids(cfg, llm, tokenizer, action_strategy)
