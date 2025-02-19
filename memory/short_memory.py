@@ -13,6 +13,9 @@ class Session:
         if messages is not None and isinstance(messages, list):
             self.messages = messages
 
+    def clear_history(self):
+        self.messages.clear()
+
     def add_message(self, message: Message):
         if self.messages is None:
             self.messages = []
