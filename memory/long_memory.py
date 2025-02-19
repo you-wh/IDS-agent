@@ -31,10 +31,14 @@ class CoSENTTokenizer(Tokenizer):
 
 class OpenaiTokenizer(Tokenizer):
     def tokenize(self, text):
-        return self.client.embeddings.create(
+        embeddings = self.client.embeddings.create(
             input=text,
             model=self.model
-        ).data[0].embedding
+        )
+        res = []
+        for embed in embeddings.data:
+            res.append(embed.embedding)
+        return res
 
     def __init__(self, api_key, model="text-embedding-3-small", base_url=None):
         if base_url is None:
@@ -112,6 +116,17 @@ class LTMDataStructure:
 
     tokenizer: Tokenizer = field(default=None, repr=False)
 
+    @staticmethod
+    def r(t1, t2, t):
+        return 1 - (t1 - t2) / (t1 - t)
+
+    @staticmethod
+    def shrink_d(data):
+        res = []
+        for d in data:
+            res.extend(d)
+        return res
+
     def __getstate__(self):
         state = self.__dict__.copy()
         del state['tokenizer']
@@ -124,21 +139,22 @@ class LTMDataStructure:
     def set_tokenizer(self, tokenizer):
         self.tokenizer = tokenizer
 
-    def compute_similarity(self, o, lambda_1=0.5, lambda_2=0.5):
+    def compute_similarity(self, o, t, lambda_1=0.5, lambda_2=0.5):
         assert isinstance(o, LTMDataStructure)
+        m = len(self.O)
 
-        def r(o1, o2):
-            return 0
+        embed1 = LTMDataStructure.shrink_d(self.tokenizer(self.O[:m]))
+        embed2 = LTMDataStructure.shrink_d(o.tokenizer(o.O[:m]))
 
-        return lambda_1 * r(self.t, o.t) + lambda_2 * \
-            (1 - spatial.distance.cosine(self.tokenizer(self.O), o.tokenizer(o.O)))
+        return lambda_1 * LTMDataStructure.r(self.t, o.t, t) + lambda_2 * \
+            (1 - spatial.distance.cosine(embed1, embed2))
 
 
 class LTM:
     @dataclass(frozen=True)
-    class __ToyClass:
+    class _ToyClass:
         similarity: int | float
-        filename: str
+        file: LTMDataStructure
 
         def __lt__(self, other):
             return self.similarity < other.similarity
@@ -147,10 +163,10 @@ class LTM:
             return self.similarity <= other.similarity
 
         def __eq__(self, other):
-            return self.similarity == other.similarity and self.filename == other.filename
+            return self.similarity == other.similarity and self.file.t == other.file.t
 
         def __ne__(self, other):
-            return self.similarity != other.similarity or self.filename != other.filename
+            return self.similarity != other.similarity or self.file.t != other.file.t
 
         def __gt__(self, other):
             return self.similarity > other.similarity
@@ -163,6 +179,12 @@ class LTM:
             os.makedirs(root)
 
         self.root = root
+        self.t = -1
+
+        for filename in self.listdir():
+            item = self.load_data(filename)
+            if self.t == -1 or self.t > item.t:
+                self.t = item.t
 
     def listdir(self):
         return os.listdir(self.root)
@@ -171,16 +193,18 @@ class LTM:
         k_max_values = KMaxWindow(top_k)
         for filename in self.listdir():
             other = self.load_data(filename)
-            similarity = operator.compute_similarity(other)
+            similarity = operator.compute_similarity(other, self.t)
 
-            k_max_values.add(LTM.__ToyClass(similarity, filename))
+            k_max_values.add(LTM._ToyClass(similarity, other))
         return k_max_values.get_max_k()
 
     def save_data(self, data: LTMDataStructure):
         with open(os.path.join(self.root, f'{data.t}.pkl'), 'wb') as f:
             try:
                 pickle.dump(data, f)
-                return True
+                if self.t == -1 or self.t > data.t:
+                    self.t = data.t
+                return f'{data.t}.pkl'
             except Exception as e:
                 print(e)
                 return False
@@ -192,3 +216,9 @@ class LTM:
             except Exception as e:
                 print(e)
                 return None
+
+    def delete_data(self, file_name):
+        try:
+            os.remove(os.path.join(self.root, file_name))
+        except FileNotFoundError:
+            print(f'File {file_name} not found')
