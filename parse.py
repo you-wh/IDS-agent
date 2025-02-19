@@ -10,6 +10,7 @@ from utils import read_yaml
 def get_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', default='configs/base_config.yaml', dest='config')
+    parser.add_argument('--dataset', default='ACI-IoT-2023.csv', dest='dataset')
     args = parser.parse_args()
 
     return args
