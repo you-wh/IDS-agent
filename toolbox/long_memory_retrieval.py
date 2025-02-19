@@ -1,18 +1,12 @@
-from scipy import spatial
+import os
 
-from memory import LTMDataStructure
-
-
-def compute_similarity(o1: LTMDataStructure, o2: LTMDataStructure, lambda_1=0.5, lambda_2=0.5):
-    assert isinstance(o1, LTMDataStructure)
-    assert isinstance(o2, LTMDataStructure)
-
-    def r(o1_1, o2_2):
-        return 1
-
-    return lambda_1 * r(o1.t, o2.t) + lambda_2 * \
-        (1 - spatial.distance.cosine(o1.tokenizer(o1.O), o2.tokenizer(o2.O)))
+from memory import LTM
 
 
-def long_term_memory_retrieval(llm, cfg, data):
-    pass
+def long_term_memory_retrieval(llm, cfg, data, state):
+    ltm = LTM(os.path.join(cfg['data-dir'], 'long_term_memory'))
+
+    res = ltm.query(state, cfg['top-k'])
+    k = len(res)
+    res = "\n".join(list(f'Case {idx}: {item.x}\nResult: {item.y}' for idx, item in enumerate(res)))
+    return f'We retrieved {k} examples from previous use cases, and the results are as follows:\n\n{res}'
