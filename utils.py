@@ -8,6 +8,23 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 
+def properties_parser(properties):
+    arguments = {}
+    for key, item in properties.items():
+        if item['type'] == 'ENVERSION':
+            arguments[key] = os.environ[item['content']]
+        elif item['type'] == 'TEXT':
+            arguments[key] = item['content']
+    return arguments
+
+
+def build_arguments(histories, prompt, prompt_relation):
+    arguments = {}
+    for argument in prompt['properties']:
+        arguments[argument] = histories[prompt_relation[argument]]
+    return arguments
+
+
 def count_csv_n_rows(filename):
     with open(filename, newline='', encoding='utf-8') as csvfile:
         reader = csv.reader(csvfile)
@@ -26,6 +43,14 @@ def read_yaml(path):
 def get_system_prompt(cfg):
     prompt_description = cfg['prompts-description']
     return prompt_description['system'], prompt_description['prompt']
+
+
+class LLMSelfAdaptiveException(Exception):
+    def __init__(self, msg):
+        self.msg = msg
+
+    def __str__(self):
+        return self.msg
 
 
 class KMaxWindow:
@@ -50,23 +75,6 @@ class KMaxWindow:
 
     def get_max_k(self):
         return sorted(self.heap, reverse=True)
-
-
-def properties_parser(properties):
-    arguments = {}
-    for key, item in properties.items():
-        if item['type'] == 'ENVERSION':
-            arguments[key] = os.environ[item['content']]
-        elif item['type'] == 'TEXT':
-            arguments[key] = item['content']
-    return arguments
-
-
-def build_arguments(histories, prompt, prompt_relation):
-    arguments = {}
-    for argument in prompt['properties']:
-        arguments[argument] = histories[prompt_relation[argument]]
-    return arguments
 
 
 class BaseOutputFormat(BaseModel):
