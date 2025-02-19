@@ -1,3 +1,4 @@
+import csv
 import heapq
 import os
 from abc import abstractmethod, ABCMeta, ABC
@@ -5,6 +6,13 @@ from abc import abstractmethod, ABCMeta, ABC
 import yaml
 from openai import OpenAI
 from pydantic import BaseModel
+
+
+def count_csv_n_rows(filename):
+    with open(filename, newline='', encoding='utf-8') as csvfile:
+        reader = csv.reader(csvfile)
+        row_count = sum(1 for _ in reader)
+    return row_count
 
 
 def read_yaml(path):
