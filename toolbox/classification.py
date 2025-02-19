@@ -80,12 +80,12 @@ def classification(llm: LLMsBase, cfg, model_name, data, state: LTMDataStructure
             cur = f'{model_name}-{idx} predictions: {item}'
             res.append(cur)
             if 'predictions' not in state.y:
-                state.y.predictions = []
-            state.y.predictions.append(cur)
+                state.y['predictions'] = []
+            state.y['predictions'].append(cur)
         return '\n'.join(res)
     else:
         cur = f'{model_name} predictions: {cur_res}'
         if 'predictions' not in state.y:
-            state.y.predictions = []
-        state.y.predictions.append(cur)
+            state.y['predictions'] = []
+        state.y['predictions'].append(cur)
         return cur
