@@ -1,11 +1,12 @@
 import json
 import re
 from abc import ABCMeta, abstractmethod
+from functools import partial
 
 from pydantic import BaseModel
 
 from memory import Session, LTMDataStructure
-from utils import SystemMessage, LLMsBase
+from utils import SystemMessage, LLMsBase, LLMSelfAdaptiveException, get_system_prompt
 
 
 class _Result(BaseModel):
@@ -18,74 +19,89 @@ class _Format(BaseModel):
     result: list[_Result]
 
 
+def get_top_k(collections, top_k, rule=lambda item: float(item[1])):
+    return sorted(collections, key=rule, reverse=True)[:top_k]
+
+
 def extract_res(text: str):
     text = text.replace('*', '')
     # pattern = r'Intrusion Type: (?P<intrusion_type>[a-zA-Z ]+) \(Confidence: (?P<confidence>[0-9\.]+)\)'
-    pattern = r'Intrusion Type: [a-zA-Z ]+ \(Confidence: [0-9\.]+\)'
-    return ','.join(re.findall(pattern, text))
+    pattern = re.compile('[Ii]ntrusion [Tt]ype: ?([a-zA-Z _]+) ?\([Cc]onfidence: ?([0-9.]+)\)')
+    res = pattern.findall(text)
+    if len(res) == 0:
+        raise LLMSelfAdaptiveException('Return format error. Please reply strictly according to the format.')
+    return res
 
 
 class BaseClassifier(metaclass=ABCMeta):
-    def __call__(self, data):
-        return self.classify(data)
+    def __call__(self, data, top_k):
+        return self.classify(data, top_k)
 
     @abstractmethod
-    def classify(self, data):
+    def classify(self, data, top_k):
         raise NotImplementedError
 
 
 class LLMClassification(BaseClassifier):
-    def __init__(self, temperature, llm, cfg):
+    def __init__(self, temperature, llm, system, prompt):
         self.temperature = temperature
         self.llm = llm
 
-        prompts = cfg['prompts-description']
-        systems = prompts['system']
+        self.ids_prompt = prompt
+        self.llm_classifier_session = Session([SystemMessage('system', system)])
 
-        self.ids_prompt = prompts['prompt']['IDS-detection']
-        self.llm_classifier_session = Session([SystemMessage('system', systems['IDS-detection-system'])])
-
-    def classify(self, data):
+    def classify(self, data, top_k):
         question = self.ids_prompt['content']
         if self.ids_prompt['if-format']:
             argument = {self.ids_prompt['properties'][0]: data}
             if isinstance(data, dict):
                 argument[self.ids_prompt['properties'][0]] = json.dumps(data)
             question = question.format(**argument)
-        question = [SystemMessage('user', question)]
+        question = SystemMessage('user', question)
+
         res = []
-        for _ in range(int(self.temperature * 5 + 2)):
-            response = self.llm.get_content(
-                self.llm.answer(self.llm_classifier_session.get_prompts() + question,
-                                {'temperature': self.temperature}))
-            res.append(extract_res(response))
-        return res
+        for _ in range(3):
+            self.llm_classifier_session.clear_history()
+            self.llm_classifier_session.add_message(question)
+
+            while True:
+                response = self.llm.get_content(
+                    self.llm.answer(self.llm_classifier_session.get_prompts(),
+                                    {'temperature': self.temperature}))
+                try:
+                    cur = extract_res(response)
+                    res.extend(cur)
+                    break
+                except LLMSelfAdaptiveException as e:
+                    print(e)
+
+                    self.llm_classifier_session.add_message(SystemMessage('assistant', response))
+                    self.llm_classifier_session.add_message(SystemMessage('user', str(e)))
+        self.llm_classifier_session.clear_history()
+        return get_top_k(res, top_k)
+
+
+def exec_llm_classification(temperature, llm, cfg, data, top_k):
+    systems, prompts = get_system_prompt(cfg)
+    llm_c = LLMClassification(temperature, llm, systems['IDS-detection-system'], prompts['IDS-detection'])
+    return llm_c(data, top_k)
 
 
 model_list = {
-    'role-temperature-0': lambda llm, cfg, data: LLMClassification(0, llm, cfg)(data),
-    'role-temperature-0.1': lambda llm, cfg, data: LLMClassification(0.1, llm, cfg)(data),
-    'role-temperature-0.2': lambda llm, cfg, data: LLMClassification(0.2, llm, cfg)(data),
-    'role-temperature-0.3': lambda llm, cfg, data: LLMClassification(0.3, llm, cfg)(data)
+    'role-temperature-0': partial(exec_llm_classification, 0),
+    'role-temperature-0.1': partial(exec_llm_classification, 0.1),
+    'role-temperature-0.2': partial(exec_llm_classification, 0.2),
+    'role-temperature-0.3': partial(exec_llm_classification, 0.3)
 }
 
 model_name_list = list(model_list.keys())
 
 
 def classification(llm: LLMsBase, cfg, model_name, data, state: LTMDataStructure):
-    cur_res = model_list[model_name](llm, cfg, data)
-    if isinstance(cur_res, list):
-        res = []
-        for idx, item in enumerate(cur_res):
-            cur = f'{model_name}-{idx} predictions: {item}'
-            res.append(cur)
-            if 'predictions' not in state.y:
-                state.y['predictions'] = []
-            state.y['predictions'].append(cur)
-        return '\n'.join(res)
-    else:
-        cur = f'{model_name} predictions: {cur_res}'
-        if 'predictions' not in state.y:
-            state.y['predictions'] = []
-        state.y['predictions'].append(cur)
-        return cur
+    res = model_list[model_name](llm, cfg, data, cfg['top-k'])
+    assert isinstance(res, list)
+
+    res = ','.join(list(f'Intrusion Type: {item[0]} (Confidence: {item[1]})' for item in res))
+    res = f'{model_name} predictions: [{res}]'
+    state.y['predictions'].append(res)
+    return res
