@@ -133,7 +133,7 @@ def build_task(cfg):
         'data_preprocessing': partial(data_preprocessing, llm, cfg),
         'classifier': partial(classifier, llm, cfg),
         'memory_retrieve': partial(memory_retrieve, llm, cfg),
-        'knowledge_retrieve': partial(knowledge_retrieve, llm, cfg),
+        'search': partial(knowledge_retrieve, llm, cfg),
         'aggregation': partial(aggregation, llm, cfg),
     }
 
