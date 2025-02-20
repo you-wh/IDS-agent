@@ -2,8 +2,10 @@ import os.path
 import pickle
 from abc import abstractmethod
 from dataclasses import dataclass, field
+from typing import Optional
 
 import chromadb
+from chromadb.utils.embedding_functions import EmbeddingFunction
 from openai import OpenAI
 from scipy import spatial
 
@@ -41,30 +43,30 @@ class OpenaiTokenizer(Tokenizer):
         return res
 
     def __init__(self, api_key, model="text-embedding-3-small", base_url=None):
-        if base_url is None:
-            self.client = OpenAI(
-                api_key=api_key
-            )
-        else:
-            self.client = OpenAI(
-                api_key=api_key,
-                base_url=base_url
-            )
+        self.client = OpenAI(api_key=api_key) if base_url is None else OpenAI(api_key=api_key, base_url=base_url)
+
         self.model = model
 
 
 class ExternalSupportiveDocument:
     def __init__(self, path, tokenizer: Tokenizer):
         self.client = chromadb.PersistentClient(path=path)
-        self.tokenizer = lambda text: tokenizer.tokenize(text)
+
+        class EmbeddingsAdapter(EmbeddingFunction):
+            def __call__(self, text):
+                return tokenizer(text)
+
+        self.tokenizer = EmbeddingsAdapter()
 
     def get_collection(self):
         return self.client.get_or_create_collection(name='document', embedding_function=self.tokenizer)
 
-    def query(self, query_embeddings, n_results=1, where=None, where_document=None):
+    def query(self, *, query_embeddings=None, query_texts: Optional[list[str]] = None, n_results=1, where=None,
+              where_document=None):
         collection = self.get_collection()
         return collection.query(
             query_embeddings=query_embeddings,
+            query_texts=query_texts,
             n_results=n_results,
             where=where,
             where_document=where_document

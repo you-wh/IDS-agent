@@ -19,7 +19,7 @@ class _Format(BaseModel):
     result: list[_Result]
 
 
-def get_top_k(collections, top_k, rule=lambda item: float(item[1])):
+def get_top_k(collections, top_k, rule=lambda item: item[1]):
     return sorted(collections, key=rule, reverse=True)[:top_k]
 
 
@@ -59,7 +59,7 @@ class LLMClassification(BaseClassifier):
             question = question.format(**argument)
         question = SystemMessage('user', question)
 
-        res = []
+        res = {}
         for _ in range(3):
             self.llm_classifier_session.clear_history()
             self.llm_classifier_session.add_message(question)
@@ -70,7 +70,10 @@ class LLMClassification(BaseClassifier):
                                     {'temperature': self.temperature}))
                 try:
                     cur = extract_res(response)
-                    res.extend(cur)
+                    for item in cur:
+                        type_n = item[0]
+                        cond = float(item[1])
+                        res[type_n] = cond if type_n not in res else max(cond, res[type_n])
                     break
                 except LLMSelfAdaptiveException as e:
                     print(e)
@@ -78,7 +81,7 @@ class LLMClassification(BaseClassifier):
                     self.llm_classifier_session.add_message(SystemMessage('assistant', response))
                     self.llm_classifier_session.add_message(SystemMessage('user', str(e)))
         self.llm_classifier_session.clear_history()
-        return get_top_k(res, top_k)
+        return get_top_k(list(res.items()), top_k)
 
 
 def exec_llm_classification(temperature, llm, cfg, data, top_k):
@@ -103,5 +106,7 @@ def classification(llm: LLMsBase, cfg, model_name, data, state: LTMDataStructure
 
     res = ','.join(list(f'Intrusion Type: {item[0]} (Confidence: {item[1]})' for item in res))
     res = f'{model_name} predictions: [{res}]'
+    if 'predictions' not in state.y or state.y['predictions'] is None:
+        state.y['predictions'] = []
     state.y['predictions'].append(res)
     return res

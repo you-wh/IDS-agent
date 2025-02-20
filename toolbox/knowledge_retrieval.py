@@ -1,3 +1,4 @@
+import re
 import time
 
 import gym
@@ -136,13 +137,18 @@ class WikiEnv(gym.Env):
         if self.answer is not None:  # already finished
             done = True
             return self.obs, reward, done, self._get_info()
-        if action.startswith("search[") and action.endswith("]"):
-            entity = action[len("search["):-1]
-            # entity_ = entity.replace(" ", "_")
-            # search_url = f"https://en.wikipedia.org/wiki/{entity_}"
+
+        pattern = re.compile('([a-zA-Z]+):? ?((?:.|\n)*)')
+        match = pattern.match(action)
+        re_action = match.group(1).strip().lower()
+        entity = match.group(2).strip()
+        if entity.startswith('[') and entity.endswith(']'):
+            entity = entity[1:-1]
+
+        if re_action == 'search':
             self.search_step(entity)
-        elif action.startswith("lookup[") and action.endswith("]"):
-            keyword = action[len("lookup["):-1]
+        elif re_action == 'lookup':
+            keyword = entity
             if self.lookup_keyword != keyword:  # reset lookup
                 self.lookup_keyword = keyword
                 self.lookup_list = self.construct_lookup_list(keyword)
@@ -153,12 +159,11 @@ class WikiEnv(gym.Env):
                 self.obs = f"(Result {self.lookup_cnt + 1} / {len(self.lookup_list)}) " + self.lookup_list[
                     self.lookup_cnt]
                 self.lookup_cnt += 1
-        elif action.startswith("finish[") and action.endswith("]"):
-            answer = action[len("finish["):-1]
-            self.answer = answer
+        elif re_action == 'finish':
+            self.answer = entity
             done = True
             self.obs = f"Episode finished, reward = {reward}\n"
-        elif action.startswith("think[") and action.endswith("]"):
+        elif re_action == 'think':
             self.obs = "Nice thought."
         else:
             self.obs = "Invalid action: {}".format(action)
@@ -206,7 +211,10 @@ def wiki_think(llm: LLMsBase, cfg, question, to_print=True):
         completions = llm.answer(session.get_prompts())
         thought_action = llm.get_content(completions)
         try:
-            thought, action = thought_action.strip().split(f"\nAction: ")
+            span = re.search(r'[Aa]ction:? ?', thought_action).span()
+
+            thought = thought_action[:span[0]].strip()
+            action = thought_action[span[1]:].strip()
         except:
             print('ohh...', thought_action)
             n_badcalls += 1
@@ -214,8 +222,8 @@ def wiki_think(llm: LLMsBase, cfg, question, to_print=True):
             thought = thought_action.strip()
             if thought.startswith('Finish:') or thought.startswith('finish:'):
                 thought = thought[len('Finish:'):].strip()
-            if not (thought.startswith('Finish[') or thought.startswith('finish[')):
-                thought = f'finish[{thought}]'
+            if not (thought.startswith('Finish: [') or thought.startswith('finish: [')):
+                thought = f'finish: [{thought}]'
             action = thought
 
         obs, r, done, info = step(env, action[0].lower() + action[1:])
@@ -248,7 +256,8 @@ def support_document_search(llm: LLMsBase, cfg, question):
 
     query = llm.answer([SystemMessage('system', systems['question-text']), SystemMessage('user', question)])
     text_embedding = tokenizer(llm.get_content(query))
-    res = '\n\n'.join(list(f'<text>\n{item}\n</text>' for item in esd.query(text_embedding, top_k)))
+    res = esd.query(query_embeddings=text_embedding, n_results=top_k)
+    res = '\n\n'.join(list(f'<text>\n{item}\n</text>' for item in res['documents'][0]))
 
     summary_prompt = prompts['external-knowledge-summary']
     task_des = summary_prompt['content']
@@ -259,8 +268,8 @@ def support_document_search(llm: LLMsBase, cfg, question):
                     SystemMessage('user', task_des)]))
 
 
-def knowledge_retrieval(llm, cfg, query):
-    _, info = wiki_think(llm, cfg, f'Query: {query}')
+def knowledge_retrieval(llm, cfg, query, to_print=True):
+    _, info = wiki_think(llm, cfg, f'Query: {query}', to_print=to_print)
     external_knowledge = support_document_search(llm, cfg, query)
 
     gather_res = {

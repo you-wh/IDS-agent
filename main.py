@@ -76,7 +76,7 @@ def ids(cfg, llm, tokenizer, action_adapter):
     llm = llm['xiaoai']
     ltm = LTM(cfg['long-term-memory-base'])
 
-    for idx in range(n_row):
+    for idx in range(89, n_row):
         session.clear_history()
         state = LTMDataStructure(time.time(), '', [], [], [], {}, '', tokenizer)
         user_input = prompt['content'].format(file_name=filename, line_number=idx + 1)

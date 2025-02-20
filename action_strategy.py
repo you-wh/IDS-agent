@@ -63,7 +63,7 @@ def memory_retrieve(llm, cfg, response_format, session, state):
 
 
 def knowledge_retrieve(llm, cfg, response_format, session, state):
-    return knowledge_retrieval(llm[main_llm], cfg, response_format['Action Input'])
+    return knowledge_retrieval(llm[main_llm], cfg, response_format['Action Input'], False)
 
 
 def aggregation(llm, cfg, response_format, session, state):
