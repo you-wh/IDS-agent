@@ -49,14 +49,14 @@ class OpenaiTokenizer(Tokenizer):
 
 
 class ExternalSupportiveDocument:
-    def __init__(self, path, tokenizer: Tokenizer):
+    def __init__(self, path, tokenizer: Optional[Tokenizer]):
         self.client = chromadb.PersistentClient(path=path)
 
         class EmbeddingsAdapter(EmbeddingFunction):
             def __call__(self, text):
                 return tokenizer(text)
 
-        self.tokenizer = EmbeddingsAdapter()
+        self.tokenizer = EmbeddingsAdapter() if tokenizer is not None else None
 
     def get_collection(self):
         return self.client.get_or_create_collection(name='document', embedding_function=self.tokenizer)

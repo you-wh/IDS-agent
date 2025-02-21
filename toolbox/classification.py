@@ -5,8 +5,9 @@ from functools import partial
 
 from pydantic import BaseModel
 
+from llms import SystemMessage, LLMsBase
 from memory import Session, LTMDataStructure
-from utils import SystemMessage, LLMsBase, LLMSelfAdaptiveException, get_system_prompt
+from utils import get_system_prompt, LLMSelfAdaptiveException
 
 
 class _Result(BaseModel):

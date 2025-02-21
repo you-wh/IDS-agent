@@ -7,11 +7,11 @@ from dotenv import load_dotenv
 
 from action_strategy import load_data_line, data_preprocessing, classifier, memory_retrieve, knowledge_retrieve, \
     aggregation
-from llms import build_llm
+from llms import build_llm, SystemMessage
 from memory import Session, LTMDataStructure, build_tokenizer, LTM
 from parse import get_arguments, load_cfg
 from toolbox import model_name_list
-from utils import get_system_prompt, SystemMessage, LLMSelfAdaptiveException
+from utils import get_system_prompt, LLMSelfAdaptiveException
 
 
 def parse_thought(text: str):
@@ -109,7 +109,7 @@ def ids(cfg, llm, tokenizer, action_adapter):
                 session.add_message(SystemMessage('user', str(e)))
             except Exception as e:
                 print(e)
-                exit(-1)
+                raise e
 
 
 def build_task(cfg):

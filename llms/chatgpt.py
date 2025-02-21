@@ -1,4 +1,4 @@
-from utils import Tool, OpenaiLLMsApi
+from .utils import Tool, OpenaiLLMsApi
 
 
 class KimiTool(Tool):

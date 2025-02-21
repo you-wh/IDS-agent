@@ -6,8 +6,9 @@ import requests
 from bs4 import BeautifulSoup
 from pydantic import BaseModel
 
+from llms import SystemMessage, LLMsBase
 from memory import Session, ExternalSupportiveDocument, build_tokenizer
-from utils import SystemMessage, LLMsBase, get_system_prompt
+from utils import get_system_prompt
 
 
 class WikiInputFormat(BaseModel):

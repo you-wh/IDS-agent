@@ -1,6 +1,6 @@
 import uuid
 
-from utils import Message
+from llms import Message
 
 
 class Session:
